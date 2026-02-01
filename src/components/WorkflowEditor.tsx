@@ -1,4 +1,5 @@
-import React, { useCallback, useState, useRef, useEffect } from 'react';
+import React, { useCallback, useState, useRef, useEffect, useMemo } from 'react';
+import { debounce } from 'lodash';
 import {
   ReactFlow,
   MiniMap,
@@ -254,8 +255,7 @@ export const WorkflowEditor: React.FC = () => {
     reactFlowInstance.current = instance;
   }, []);
 
-  const handleSave = () => {
-    // prevent saving when there's more than 1 error
+  const performSave = useCallback(() => {
     if (validationErrors.length > 0) return;
     const workflowConfig = {
       nodes: nodes.map((node) => ({
@@ -280,11 +280,37 @@ export const WorkflowEditor: React.FC = () => {
     console.log('Workflow Configuration:', JSON.stringify(workflowConfig, null, 2));
 
     setShowSaveDialog(true);
-  };
+  }, [nodes, edges, validationErrors.length]);
+
+  const performSaveRef = useRef(performSave);
+  performSaveRef.current = performSave;
+
+  const debouncedSave = useMemo(
+    () =>
+      debounce(() => {
+        performSaveRef.current();
+      }, 2000),
+    []
+  );
+
+  useEffect(() => {
+    return () => debouncedSave.cancel();
+  }, [debouncedSave]);
+
+  const handleSave = useCallback(() => {
+    if (validationErrors.length > 0) return;
+    debouncedSave();
+  }, [validationErrors.length, debouncedSave]);
 
   const onFocusTextField = (isTextFieldFocused: boolean) => {
     setIsEditingText(isTextFieldFocused);
   };
+
+  useEffect(() => {
+    if (validationErrors.length === 0) {
+      handleSave();
+    }
+  }, [handleSave, validationErrors]);
 
   return (
     <Flex minHeight="100vh" direction="column" style={{ width: '100%' }}>
