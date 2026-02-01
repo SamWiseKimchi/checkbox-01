@@ -74,7 +74,10 @@ const WORKFLOW_BLOCKS: readonly BlockConfigWithColor[] = [
  */
 export const BlockPanel: React.FC<BlockPanelProps> = ({ onAddBlock }) => {
   return (
-    <Card style={{ width: '256px', height: '100%' }}>
+    <Card
+      style={{ width: '256px', height: '100%', overflowY: 'auto' }}
+      className="block-panel-card"
+    >
       <Box p="4" pb="3">
         <Heading size="3">Blocks</Heading>
       </Box>

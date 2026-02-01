@@ -12,3 +12,13 @@ code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
     monospace;
 }
+
+/* Apply border to Card root instead of ::before/::after (Radix uses pseudo-elements for border) */
+.block-panel-card.rt-Card {
+  border: 1px solid var(--gray-a5);
+  box-shadow: none;
+}
+.block-panel-card.rt-Card::before,
+.block-panel-card.rt-Card::after {
+  box-shadow: none !important;
+}
