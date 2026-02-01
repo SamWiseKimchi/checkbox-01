@@ -122,12 +122,31 @@ export const WorkflowEditor: React.FC = () => {
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
   const [showSaveDialog, setShowSaveDialog] = useState(false);
   const [workflowErrors, setWorkflowErrors] = useState<string[]>([]);
+  const [isEditingText, setIsEditingText] = useState<boolean>(false);
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
   const reactFlowInstance = useRef<ReactFlowInstance | null>(null);
 
-  // Workflow-level validation: exactly one Start, exactly one End
-  // looks like the nodes is a stable reference so this is being correctly memoised
-  const validationErrors: ValidationError[] = React.useMemo(() => validateWorkflow(nodes), [nodes]);
+  // Workflow-level + node config validation: one list for ValidationPanel and handleSave
+  const validationErrors: ValidationError[] = React.useMemo(() => {
+    const workflow = validateWorkflow(nodes);
+    const nodeConfigErrors: ValidationError[] = [];
+    for (const node of nodes) {
+      if (!node.type || !['form', 'api', 'conditional'].includes(node.type)) continue;
+      const issues = validateNodeConfig({
+        type: node.type as 'api' | 'form' | 'conditional',
+        data: node.data as FormNodeData | ApiNodeData | ConditionalNodeData,
+      });
+      for (let i = 0; i < issues.length; i++) {
+        nodeConfigErrors.push({
+          id: `${node.id}-${issues[i].field ?? i}`,
+          type: 'error',
+          message: issues[i].message,
+          nodeId: node.id,
+        });
+      }
+    }
+    return [...workflow, ...nodeConfigErrors];
+  }, [nodes]);
 
   const onConnect = useCallback(
     (params: Connection) => {
@@ -236,6 +255,7 @@ export const WorkflowEditor: React.FC = () => {
   }, []);
 
   const handleSave = () => {
+    // prevent saving when there's more than 1 error
     if (validationErrors.length > 0) return;
     const workflowConfig = {
       nodes: nodes.map((node) => ({
@@ -351,6 +371,7 @@ export const WorkflowEditor: React.FC = () => {
         {selectedNode && (
           <NodeEditor
             node={selectedNode}
+            configErrors={validationErrors.filter((e) => e.nodeId === selectedNode.id)}
             onUpdate={updateNodeData}
             onClose={closeEditor}
             onDelete={deleteNode}
@@ -384,6 +405,8 @@ export const WorkflowEditor: React.FC = () => {
  */
 export interface NodeEditorProps {
   node: Node;
+  /** Config validation errors for this node (from WorkflowEditor, single source of truth) */
+  configErrors: ValidationError[];
   onUpdate: (nodeId: string, data: Partial<WorkflowNodeData>) => void;
   onClose: () => void;
   onDelete: (nodeId: string) => void;
@@ -392,18 +415,17 @@ export interface NodeEditorProps {
 
 /**
  * NodeEditor - Configuration panel for editing node properties
- * Displays different fields based on the node type
+ * Displays different fields based on the node type. Config errors come from parent (no duplicate validation).
  */
+export const NodeEditor: React.FC<NodeEditorProps> = ({
+  node,
+  configErrors,
+  onUpdate,
+  onClose,
+  onDelete,
   onFocusTextField,
+}) => {
   const [formData, setFormData] = useState<WorkflowNodeData>(node.data as WorkflowNodeData);
-
-  const validationIssues = React.useMemo(() => {
-    if (!node.type || !['form', 'api', 'conditional'].includes(node.type)) return [];
-    return validateNodeConfig({
-      type: node.type as 'api' | 'form' | 'conditional',
-      data: formData as FormNodeData | ApiNodeData | ConditionalNodeData,
-    });
-  }, [node.type, formData]);
 
   const handleChange = (field: string, value: string | FormField[] | ConditionalRoute[]) => {
     const newData = { ...formData, [field]: value };
@@ -497,16 +519,16 @@ export interface NodeEditorProps {
           </Flex>
         </Flex>
 
-        {validationIssues.length > 0 && (
+        {configErrors.length > 0 && (
           <Callout.Root color="red" size="1">
             <Callout.Icon>
               <AlertCircle size="16" />
             </Callout.Icon>
             <Callout.Text>
               <Flex direction="column" gap="1">
-                {validationIssues.map((issue, i) => (
-                  <Text key={i} size="1">
-                    {issue.message}
+                {configErrors.map((error, i) => (
+                  <Text key={error.id} size="1">
+                    {error.message}
                   </Text>
                 ))}
               </Flex>
