@@ -46,6 +46,7 @@ import type { ConditionalNodeData } from './nodes/ConditionalNode';
 import type { StartNodeData } from './nodes/StartNode';
 import type { EndNodeData } from './nodes/EndNode';
 import { validateNodeConfig } from '../utils/nodes/nodeValidation';
+import { validateWorkflow } from '../utils/workflow/workflowValidation';
 
 const nodeTypes = {
   start: StartNode,
@@ -124,27 +125,9 @@ export const WorkflowEditor: React.FC = () => {
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
   const reactFlowInstance = useRef<ReactFlowInstance | null>(null);
 
-  // Static validation errors for demonstration
-  const validationErrors: ValidationError[] = [
-    {
-      id: '1',
-      type: 'error',
-      message: 'Workflow must have exactly one Start block',
-      nodeId: undefined,
-    },
-    {
-      id: '2',
-      type: 'error',
-      message: 'Form block "User Info" has no fields configured',
-      nodeId: 'node_1',
-    },
-    {
-      id: '3',
-      type: 'error',
-      message: 'Conditional block has no connections',
-      nodeId: 'node_2',
-    },
-  ];
+  // Workflow-level validation: exactly one Start, exactly one End
+  // looks like the nodes is a stable reference so this is being correctly memoised
+  const validationErrors: ValidationError[] = React.useMemo(() => validateWorkflow(nodes), [nodes]);
 
   const onConnect = useCallback(
     (params: Connection) => {
@@ -253,6 +236,7 @@ export const WorkflowEditor: React.FC = () => {
   }, []);
 
   const handleSave = () => {
+    if (validationErrors.length > 0) return;
     const workflowConfig = {
       nodes: nodes.map((node) => ({
         id: node.id,
