@@ -49,6 +49,8 @@ import type { EndNodeData } from './nodes/EndNode';
 import { validateNodeConfig } from '../utils/nodes/nodeValidation';
 import { validateWorkflow } from '../utils/workflow/workflowValidation';
 
+const WORKFLOW_STORAGE_KEY = 'workflow-editor-config';
+
 const nodeTypes = {
   start: StartNode,
   form: FormNode,
@@ -276,6 +278,12 @@ export const WorkflowEditor: React.FC = () => {
         created: new Date().toISOString(),
       },
     };
+
+    try {
+      localStorage.setItem(WORKFLOW_STORAGE_KEY, JSON.stringify(workflowConfig));
+    } catch (e) {
+      console.error('Failed to save workflow to localStorage:', e);
+    }
 
     console.log('Workflow Configuration:', JSON.stringify(workflowConfig, null, 2));
 
