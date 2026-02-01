@@ -2,6 +2,7 @@ import React from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { FileText, X } from 'lucide-react';
 import { Box, Text, Flex, IconButton } from '@radix-ui/themes';
+import { NodeData } from '@/utils/types';
 
 /**
  * Represents a single field in a form
@@ -18,7 +19,7 @@ export interface FormField {
 /**
  * Data structure for the Form node
  */
-export interface FormNodeData {
+export interface FormNodeData extends NodeData {
   label: string;
   customName?: string;
   fields?: FormField[];

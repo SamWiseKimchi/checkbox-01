@@ -2,6 +2,7 @@ import React from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { GitBranch, X } from 'lucide-react';
 import { Box, Text, Flex, IconButton } from '@radix-ui/themes';
+import { NodeData } from '@/utils/types';
 
 /**
  * Represents a route (true/false path) in a conditional node
@@ -26,7 +27,7 @@ export type ConditionalOperator =
 /**
  * Data structure for the Conditional node
  */
-export interface ConditionalNodeData {
+export interface ConditionalNodeData extends NodeData {
   label: string;
   customName?: string;
   fieldToEvaluate?: string;

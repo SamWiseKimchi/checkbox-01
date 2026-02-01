@@ -39,11 +39,13 @@ import { ApiNode, HttpMethod } from './nodes/ApiNode';
 import { EndNode } from './nodes/EndNode';
 import { BlockPanel } from './BlockPanel';
 
+import type { UnionExtendsNodeData } from '../utils/types';
 import type { FormNodeData } from './nodes/FormNode';
 import type { ApiNodeData } from './nodes/ApiNode';
 import type { ConditionalNodeData } from './nodes/ConditionalNode';
 import type { StartNodeData } from './nodes/StartNode';
 import type { EndNodeData } from './nodes/EndNode';
+import { validateNodeConfig } from '../utils/nodes/nodeValidation';
 
 const nodeTypes = {
   start: StartNode,
@@ -93,14 +95,12 @@ const getBlockConfig = (blockType: string): WorkflowNodeData => {
 };
 
 /**
- * Union type representing all possible node data types
+ * Union type representing all possible node data types.
+ * Constrained so every member extends NodeData (see utils/types).
  */
-export type WorkflowNodeData =
-  | FormNodeData
-  | ApiNodeData
-  | ConditionalNodeData
-  | StartNodeData
-  | EndNodeData;
+export type WorkflowNodeData = UnionExtendsNodeData<
+  FormNodeData | ApiNodeData | ConditionalNodeData | StartNodeData | EndNodeData
+>;
 
 /**
  * Validation error structure
@@ -407,6 +407,14 @@ export interface NodeEditorProps {
 export const NodeEditor: React.FC<NodeEditorProps> = ({ node, onUpdate, onClose, onDelete }) => {
   const [formData, setFormData] = useState<WorkflowNodeData>(node.data as WorkflowNodeData);
 
+  const validationIssues = React.useMemo(() => {
+    if (!node.type || !['form', 'api', 'conditional'].includes(node.type)) return [];
+    return validateNodeConfig({
+      type: node.type as 'api' | 'form' | 'conditional',
+      data: formData as FormNodeData | ApiNodeData | ConditionalNodeData,
+    });
+  }, [node.type, formData]);
+
   const handleChange = (field: string, value: string | FormField[] | ConditionalRoute[]) => {
     const newData = { ...formData, [field]: value };
     setFormData(newData);
@@ -414,6 +422,7 @@ export const NodeEditor: React.FC<NodeEditorProps> = ({ node, onUpdate, onClose,
   };
 
   const addField = () => {
+    const formNodeData = formData as FormNodeData;
     const newField = {
       id: `field_${Date.now()}`,
       name: '',
@@ -421,7 +430,7 @@ export const NodeEditor: React.FC<NodeEditorProps> = ({ node, onUpdate, onClose,
       type: 'string' as const,
       required: false,
     };
-    const newFields = [...(formData.fields || []), newField];
+    const newFields = [...(formNodeData.fields || []), newField];
     handleChange('fields', newFields);
   };
 
@@ -497,6 +506,23 @@ export const NodeEditor: React.FC<NodeEditorProps> = ({ node, onUpdate, onClose,
             </IconButton>
           </Flex>
         </Flex>
+
+        {validationIssues.length > 0 && (
+          <Callout.Root color="red" size="1">
+            <Callout.Icon>
+              <AlertCircle size="16" />
+            </Callout.Icon>
+            <Callout.Text>
+              <Flex direction="column" gap="1">
+                {validationIssues.map((issue, i) => (
+                  <Text key={i} size="1">
+                    {issue.message}
+                  </Text>
+                ))}
+              </Flex>
+            </Callout.Text>
+          </Callout.Root>
+        )}
 
         {node.type === 'form' && (
           <Flex direction="column" gap="4">

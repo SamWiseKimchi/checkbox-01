@@ -2,11 +2,12 @@ import React from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { Play, X } from 'lucide-react';
 import { Box, Text, Flex, IconButton } from '@radix-ui/themes';
+import { NodeData } from '@/utils/types';
 
 /**
  * Data structure for the Start node
  */
-export interface StartNodeData {
+export interface StartNodeData extends NodeData {
   label: string;
   onDelete?: () => void;
 }

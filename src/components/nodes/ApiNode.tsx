@@ -2,6 +2,7 @@ import React from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { Globe, X } from 'lucide-react';
 import { Box, Text, Flex, IconButton } from '@radix-ui/themes';
+import { NodeData } from '@/utils/types';
 
 /**
  * HTTP methods supported by the API node
@@ -11,7 +12,7 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 /**
  * Data structure for the API node
  */
-export interface ApiNodeData {
+export interface ApiNodeData extends NodeData {
   label: string;
   customName?: string;
   url?: string;
