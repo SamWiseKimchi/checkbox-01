@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useRef, useEffect, useMemo } from 'react';
+import React, { useCallback, useReducer, useRef, useEffect, useMemo, useState } from 'react';
 import { debounce } from 'lodash';
 import {
   ReactFlow,
@@ -51,6 +51,53 @@ import { validateWorkflow } from '../utils/workflow/workflowValidation';
 
 const WORKFLOW_STORAGE_KEY = 'workflow-editor-config';
 type STATUS = 'idle' | 'saving' | 'saved' | 'error';
+
+/** Editor UI state managed by reducer */
+interface WorkflowEditorState {
+  showSaveDialog: boolean;
+  workflowErrors: string[];
+  isEditingText: boolean;
+  selectedNode: Node | null;
+  status: STATUS;
+}
+
+type WorkflowEditorAction =
+  | { type: 'OPEN_SAVE_DIALOG' }
+  | { type: 'CLOSE_SAVE_DIALOG' }
+  | { type: 'SET_WORKFLOW_ERRORS'; payload: string[] }
+  | { type: 'SET_IS_EDITING_TEXT'; payload: boolean }
+  | { type: 'SET_SELECTED_NODE'; payload: Node | null }
+  | { type: 'SET_STATUS'; payload: STATUS };
+
+const initialEditorState: WorkflowEditorState = {
+  showSaveDialog: false,
+  workflowErrors: [],
+  isEditingText: false,
+  selectedNode: null,
+  status: 'idle',
+};
+
+function workflowEditorReducer(
+  state: WorkflowEditorState,
+  action: WorkflowEditorAction
+): WorkflowEditorState {
+  switch (action.type) {
+    case 'OPEN_SAVE_DIALOG':
+      return { ...state, showSaveDialog: true };
+    case 'CLOSE_SAVE_DIALOG':
+      return { ...state, showSaveDialog: false, status: 'idle' };
+    case 'SET_WORKFLOW_ERRORS':
+      return { ...state, workflowErrors: action.payload };
+    case 'SET_IS_EDITING_TEXT':
+      return { ...state, isEditingText: action.payload };
+    case 'SET_SELECTED_NODE':
+      return { ...state, selectedNode: action.payload };
+    case 'SET_STATUS':
+      return { ...state, status: action.payload };
+    default:
+      return state;
+  }
+}
 
 const nodeTypes = {
   start: StartNode,
@@ -124,18 +171,16 @@ export interface ValidationError {
 export const WorkflowEditor: React.FC = () => {
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
-  const [showSaveDialog, setShowSaveDialog] = useState(false);
-  const [workflowErrors, setWorkflowErrors] = useState<string[]>([]);
-  const [isEditingText, setIsEditingText] = useState<boolean>(false);
-  const [selectedNode, setSelectedNode] = useState<Node | null>(null);
+  const [state, dispatch] = useReducer(workflowEditorReducer, initialEditorState);
+  const { showSaveDialog, workflowErrors, isEditingText, selectedNode, status } = state;
   const reactFlowInstance = useRef<ReactFlowInstance | null>(null);
   const lastSavedRef = useRef<{ nodes: Node[]; edges: Edge[] } | null>(null);
-  const [status, setStatus] = useState<STATUS>('error');
 
   // Workflow-level + node config validation: one list for ValidationPanel and handleSave
   const validationErrors: ValidationError[] = React.useMemo(() => {
     const workflow = validateWorkflow(nodes);
     const nodeConfigErrors: ValidationError[] = [];
+    console.log(nodes);
     for (const node of nodes) {
       if (!node.type || !['form', 'api', 'conditional'].includes(node.type)) continue;
       const issues = validateNodeConfig({
@@ -144,13 +189,14 @@ export const WorkflowEditor: React.FC = () => {
       });
       for (let i = 0; i < issues.length; i++) {
         nodeConfigErrors.push({
-          id: `${node.id}-${issues[i].field ?? i}`,
+          id: `${node.id}-${issues[i].field}-${i}`,
           type: 'error',
           message: issues[i].message,
           nodeId: node.id,
         });
       }
     }
+    console.log(nodeConfigErrors);
     return [...workflow, ...nodeConfigErrors];
   }, [nodes]);
 
@@ -177,7 +223,7 @@ export const WorkflowEditor: React.FC = () => {
     if (node.type === 'start' || node.type === 'end') {
       return;
     }
-    setSelectedNode(node);
+    dispatch({ type: 'SET_SELECTED_NODE', payload: node });
   }, []);
 
   const updateNodeData = useCallback(
@@ -192,14 +238,14 @@ export const WorkflowEditor: React.FC = () => {
   );
 
   const closeEditor = useCallback(() => {
-    setSelectedNode(null);
+    dispatch({ type: 'SET_SELECTED_NODE', payload: null });
   }, []);
 
   const deleteNode = useCallback(
     (nodeId: string) => {
       setNodes((nds) => nds.filter((node) => node.id !== nodeId));
       setEdges((eds) => eds.filter((edge) => edge.source !== nodeId && edge.target !== nodeId));
-      setSelectedNode(null);
+      dispatch({ type: 'SET_SELECTED_NODE', payload: null });
     },
     [setNodes, setEdges]
   );
@@ -262,10 +308,10 @@ export const WorkflowEditor: React.FC = () => {
 
   const performSave = useCallback(() => {
     if (validationErrors.length > 0) {
-      setStatus('error');
+      dispatch({ type: 'SET_STATUS', payload: 'error' });
       return;
     }
-    setStatus('saving');
+    dispatch({ type: 'SET_STATUS', payload: 'saving' });
     const workflowConfig = {
       nodes: nodes.map((node) => ({
         id: node.id,
@@ -289,11 +335,11 @@ export const WorkflowEditor: React.FC = () => {
     try {
       localStorage.setItem(WORKFLOW_STORAGE_KEY, JSON.stringify(workflowConfig));
       lastSavedRef.current = { nodes, edges };
-      setStatus('saved');
-      setShowSaveDialog(true);
+      dispatch({ type: 'SET_STATUS', payload: 'saved' });
+      dispatch({ type: 'OPEN_SAVE_DIALOG' });
     } catch (e) {
       console.error('Failed to save workflow to localStorage:', e);
-      setStatus('error');
+      dispatch({ type: 'SET_STATUS', payload: 'error' });
     }
 
     console.log('Workflow Configuration:', JSON.stringify(workflowConfig, null, 2));
@@ -310,35 +356,35 @@ export const WorkflowEditor: React.FC = () => {
     []
   );
 
+  const handleSave = useCallback(() => {
+    if (validationErrors.length > 0) {
+      dispatch({ type: 'SET_STATUS', payload: 'error' });
+      return;
+    }
+    dispatch({ type: 'SET_STATUS', payload: 'saving' });
+    debouncedSave();
+  }, [validationErrors.length, debouncedSave]);
+
+  const onFocusTextField = useCallback((isTextFieldFocused: boolean) => {
+    dispatch({ type: 'SET_IS_EDITING_TEXT', payload: isTextFieldFocused });
+  }, []);
+
   useEffect(() => {
     return () => debouncedSave.cancel();
   }, [debouncedSave]);
-
-  const handleSave = useCallback(() => {
-    if (validationErrors.length > 0) {
-      setStatus('error');
-      return;
-    }
-    setStatus('saving');
-    debouncedSave();
-  }, [validationErrors, debouncedSave]);
-
-  const onFocusTextField = (isTextFieldFocused: boolean) => {
-    setIsEditingText(isTextFieldFocused);
-  };
-
-  useEffect(() => {
-    handleSave();
-  }, [validationErrors, handleSave]);
 
   // Reset status to idle when workflow changes after a successful save
   useEffect(() => {
     if (status === 'saved' && lastSavedRef.current) {
       if (nodes !== lastSavedRef.current.nodes || edges !== lastSavedRef.current.edges) {
-        setStatus('idle');
+        dispatch({ type: 'SET_STATUS', payload: 'idle' });
       }
     }
   }, [status, nodes, edges]);
+
+  useEffect(() => {
+    handleSave();
+  }, [validationErrors, handleSave]);
 
   return (
     <Flex minHeight="100vh" direction="column" style={{ width: '100%' }}>
@@ -450,7 +496,12 @@ export const WorkflowEditor: React.FC = () => {
         )}
       </Flex>
 
-      <AlertDialog.Root open={showSaveDialog} onOpenChange={setShowSaveDialog}>
+      <AlertDialog.Root
+        open={showSaveDialog}
+        onOpenChange={(open) => {
+          if (!open) dispatch({ type: 'CLOSE_SAVE_DIALOG' });
+        }}
+      >
         <AlertDialog.Content maxWidth="450px">
           <AlertDialog.Title>Workflow Saved</AlertDialog.Title>
           <AlertDialog.Description size="2">
@@ -459,7 +510,11 @@ export const WorkflowEditor: React.FC = () => {
           </AlertDialog.Description>
           <Flex gap="3" mt="4" justify="end">
             <AlertDialog.Cancel>
-              <Button variant="soft" color="gray" onClick={() => setStatus('idle')}>
+              <Button
+                variant="soft"
+                color="gray"
+                onClick={() => dispatch({ type: 'CLOSE_SAVE_DIALOG' })}
+              >
                 Close
               </Button>
             </AlertDialog.Cancel>
