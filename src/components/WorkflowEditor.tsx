@@ -50,6 +50,7 @@ import { validateNodeConfig } from '../utils/nodes/nodeValidation';
 import { validateWorkflow } from '../utils/workflow/workflowValidation';
 
 const WORKFLOW_STORAGE_KEY = 'workflow-editor-config';
+type STATUS = 'idle' | 'saving' | 'saved' | 'error';
 
 const nodeTypes = {
   start: StartNode,
@@ -128,6 +129,8 @@ export const WorkflowEditor: React.FC = () => {
   const [isEditingText, setIsEditingText] = useState<boolean>(false);
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
   const reactFlowInstance = useRef<ReactFlowInstance | null>(null);
+  const lastSavedRef = useRef<{ nodes: Node[]; edges: Edge[] } | null>(null);
+  const [status, setStatus] = useState<STATUS>('error');
 
   // Workflow-level + node config validation: one list for ValidationPanel and handleSave
   const validationErrors: ValidationError[] = React.useMemo(() => {
@@ -258,7 +261,11 @@ export const WorkflowEditor: React.FC = () => {
   }, []);
 
   const performSave = useCallback(() => {
-    if (validationErrors.length > 0) return;
+    if (validationErrors.length > 0) {
+      setStatus('error');
+      return;
+    }
+    setStatus('saving');
     const workflowConfig = {
       nodes: nodes.map((node) => ({
         id: node.id,
@@ -281,13 +288,15 @@ export const WorkflowEditor: React.FC = () => {
 
     try {
       localStorage.setItem(WORKFLOW_STORAGE_KEY, JSON.stringify(workflowConfig));
+      lastSavedRef.current = { nodes, edges };
+      setStatus('saved');
+      setShowSaveDialog(true);
     } catch (e) {
       console.error('Failed to save workflow to localStorage:', e);
+      setStatus('error');
     }
 
     console.log('Workflow Configuration:', JSON.stringify(workflowConfig, null, 2));
-
-    setShowSaveDialog(true);
   }, [nodes, edges, validationErrors.length]);
 
   const performSaveRef = useRef(performSave);
@@ -306,19 +315,30 @@ export const WorkflowEditor: React.FC = () => {
   }, [debouncedSave]);
 
   const handleSave = useCallback(() => {
-    if (validationErrors.length > 0) return;
+    if (validationErrors.length > 0) {
+      setStatus('error');
+      return;
+    }
+    setStatus('saving');
     debouncedSave();
-  }, [validationErrors.length, debouncedSave]);
+  }, [validationErrors, debouncedSave]);
 
   const onFocusTextField = (isTextFieldFocused: boolean) => {
     setIsEditingText(isTextFieldFocused);
   };
 
   useEffect(() => {
-    if (validationErrors.length === 0) {
-      handleSave();
+    handleSave();
+  }, [validationErrors, handleSave]);
+
+  // Reset status to idle when workflow changes after a successful save
+  useEffect(() => {
+    if (status === 'saved' && lastSavedRef.current) {
+      if (nodes !== lastSavedRef.current.nodes || edges !== lastSavedRef.current.edges) {
+        setStatus('idle');
+      }
     }
-  }, [handleSave, validationErrors]);
+  }, [status, nodes, edges]);
 
   return (
     <Flex minHeight="100vh" direction="column" style={{ width: '100%' }}>
@@ -330,6 +350,22 @@ export const WorkflowEditor: React.FC = () => {
             <Save size={16} />
             Save Workflow
           </Button>
+          <Badge
+            color={
+              status === 'idle'
+                ? 'green'
+                : status === 'saving'
+                  ? 'blue'
+                  : status === 'saved'
+                    ? 'green'
+                    : status === 'error'
+                      ? 'red'
+                      : 'green'
+            }
+            size="1"
+          >
+            {status}
+          </Badge>
         </Flex>
       </Card>
 
@@ -423,7 +459,7 @@ export const WorkflowEditor: React.FC = () => {
           </AlertDialog.Description>
           <Flex gap="3" mt="4" justify="end">
             <AlertDialog.Cancel>
-              <Button variant="soft" color="gray">
+              <Button variant="soft" color="gray" onClick={() => setStatus('idle')}>
                 Close
               </Button>
             </AlertDialog.Cancel>
