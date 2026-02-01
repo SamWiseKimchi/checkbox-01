@@ -182,7 +182,7 @@ export const WorkflowEditor: React.FC = () => {
   // Keyboard shortcuts for deleting selected node
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedNode) {
+      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedNode && !isEditingText) {
         // Prevent default behavior (like navigating back) when deleting
         event.preventDefault();
         deleteNode(selectedNode.id);
@@ -191,7 +191,7 @@ export const WorkflowEditor: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedNode, deleteNode]);
+  }, [selectedNode, deleteNode, isEditingText]);
 
   const handleAddBlock = useCallback(
     (blockType: string) => {
@@ -260,6 +260,10 @@ export const WorkflowEditor: React.FC = () => {
     console.log('Workflow Configuration:', JSON.stringify(workflowConfig, null, 2));
 
     setShowSaveDialog(true);
+  };
+
+  const onFocusTextField = (isTextFieldFocused: boolean) => {
+    setIsEditingText(isTextFieldFocused);
   };
 
   return (
@@ -350,6 +354,7 @@ export const WorkflowEditor: React.FC = () => {
             onUpdate={updateNodeData}
             onClose={closeEditor}
             onDelete={deleteNode}
+            onFocusTextField={onFocusTextField}
           />
         )}
       </Flex>
@@ -382,13 +387,14 @@ export interface NodeEditorProps {
   onUpdate: (nodeId: string, data: Partial<WorkflowNodeData>) => void;
   onClose: () => void;
   onDelete: (nodeId: string) => void;
+  onFocusTextField: (onFocusTextField: boolean) => void;
 }
 
 /**
  * NodeEditor - Configuration panel for editing node properties
  * Displays different fields based on the node type
  */
-export const NodeEditor: React.FC<NodeEditorProps> = ({ node, onUpdate, onClose, onDelete }) => {
+  onFocusTextField,
   const [formData, setFormData] = useState<WorkflowNodeData>(node.data as WorkflowNodeData);
 
   const validationIssues = React.useMemo(() => {
@@ -516,7 +522,12 @@ export const NodeEditor: React.FC<NodeEditorProps> = ({ node, onUpdate, onClose,
               </Text>
               <TextField.Root
                 value={(formData as FormNodeData).customName || ''}
-                onChange={(e) => handleChange('customName', e.target.value)}
+                onChange={(e) => {
+                  e.stopPropagation();
+                  handleChange('customName', e.target.value);
+                }}
+                onFocus={() => onFocusTextField(true)}
+                onBlur={() => onFocusTextField(false)}
                 placeholder="Enter form name"
               />
             </Box>
@@ -561,7 +572,12 @@ export const NodeEditor: React.FC<NodeEditorProps> = ({ node, onUpdate, onClose,
                     <TextField.Root
                       size="1"
                       value={field.name || ''}
-                      onChange={(e) => updateField(field.id, 'name', e.target.value)}
+                      onChange={(e) => {
+                        e.stopPropagation();
+                        updateField(field.id, 'name', e.target.value);
+                      }}
+                      onFocus={() => onFocusTextField(true)}
+                      onBlur={() => onFocusTextField(false)}
                       placeholder="field_name"
                     />
                   </Box>
@@ -573,7 +589,12 @@ export const NodeEditor: React.FC<NodeEditorProps> = ({ node, onUpdate, onClose,
                     <TextField.Root
                       size="1"
                       value={field.label || ''}
-                      onChange={(e) => updateField(field.id, 'label', e.target.value)}
+                      onChange={(e) => {
+                        e.stopPropagation();
+                        updateField(field.id, 'label', e.target.value);
+                      }}
+                      onFocus={() => onFocusTextField(true)}
+                      onBlur={() => onFocusTextField(false)}
                       placeholder="Display Label"
                     />
                   </Box>
@@ -616,9 +637,12 @@ export const NodeEditor: React.FC<NodeEditorProps> = ({ node, onUpdate, onClose,
                             <TextField.Root
                               size="1"
                               value={option}
-                              onChange={(e) =>
-                                updateDropdownOption(field.id, optIndex, e.target.value)
-                              }
+                              onChange={(e) => {
+                                e.stopPropagation();
+                                updateDropdownOption(field.id, optIndex, e.target.value);
+                              }}
+                              onFocus={() => onFocusTextField(true)}
+                              onBlur={() => onFocusTextField(false)}
                               placeholder={`Option ${optIndex + 1}`}
                               style={{ flex: 1 }}
                             />
@@ -667,7 +691,12 @@ export const NodeEditor: React.FC<NodeEditorProps> = ({ node, onUpdate, onClose,
               </Text>
               <TextField.Root
                 value={(formData as ApiNodeData).url || ''}
-                onChange={(e) => handleChange('url', e.target.value)}
+                onChange={(e) => {
+                  e.stopPropagation();
+                  handleChange('url', e.target.value);
+                }}
+                onFocus={() => onFocusTextField(true)}
+                onBlur={() => onFocusTextField(false)}
                 placeholder="https://api.example.com"
               />
             </Box>
@@ -699,7 +728,12 @@ export const NodeEditor: React.FC<NodeEditorProps> = ({ node, onUpdate, onClose,
               </Text>
               <TextField.Root
                 value={(formData as ConditionalNodeData).customName || ''}
-                onChange={(e) => handleChange('customName', e.target.value)}
+                onChange={(e) => {
+                  e.stopPropagation();
+                  handleChange('customName', e.target.value);
+                }}
+                onFocus={() => onFocusTextField(true)}
+                onBlur={() => onFocusTextField(false)}
                 placeholder="Enter condition name"
               />
             </Box>
@@ -709,7 +743,12 @@ export const NodeEditor: React.FC<NodeEditorProps> = ({ node, onUpdate, onClose,
               </Text>
               <TextField.Root
                 value={(formData as ConditionalNodeData).fieldToEvaluate || ''}
-                onChange={(e) => handleChange('fieldToEvaluate', e.target.value)}
+                onChange={(e) => {
+                  e.stopPropagation();
+                  handleChange('fieldToEvaluate', e.target.value);
+                }}
+                onFocus={() => onFocusTextField(true)}
+                onBlur={() => onFocusTextField(false)}
                 placeholder="field_name"
               />
             </Box>
@@ -738,7 +777,12 @@ export const NodeEditor: React.FC<NodeEditorProps> = ({ node, onUpdate, onClose,
               </Text>
               <TextField.Root
                 value={(formData as ConditionalNodeData).value || ''}
-                onChange={(e) => handleChange('value', e.target.value)}
+                onChange={(e) => {
+                  e.stopPropagation();
+                  handleChange('value', e.target.value);
+                }}
+                onFocus={() => onFocusTextField(true)}
+                onBlur={() => onFocusTextField(false)}
                 placeholder="comparison value"
               />
             </Box>
@@ -773,12 +817,15 @@ export const NodeEditor: React.FC<NodeEditorProps> = ({ node, onUpdate, onClose,
                       size="1"
                       value={route.label || ''}
                       onChange={(e) => {
+                        e.stopPropagation();
                         const conditionalData = formData as ConditionalNodeData;
                         const newRoutes = (conditionalData.routes || []).map((r) =>
                           r.id === route.id ? { ...r, label: e.target.value } : r
                         );
                         handleChange('routes', newRoutes);
                       }}
+                      onFocus={() => onFocusTextField(true)}
+                      onBlur={() => onFocusTextField(false)}
                       placeholder={route.id === 'true' ? 'e.g., Yes, Success' : 'e.g., No, Failed'}
                     />
                   </Box>
@@ -791,12 +838,15 @@ export const NodeEditor: React.FC<NodeEditorProps> = ({ node, onUpdate, onClose,
                       size="1"
                       value={route.condition || ''}
                       onChange={(e) => {
+                        e.stopPropagation();
                         const conditionalData = formData as ConditionalNodeData;
                         const newRoutes = (conditionalData.routes || []).map((r) =>
                           r.id === route.id ? { ...r, condition: e.target.value } : r
                         );
                         handleChange('routes', newRoutes);
                       }}
+                      onFocus={() => onFocusTextField(true)}
+                      onBlur={() => onFocusTextField(false)}
                       placeholder="Describe this path"
                     />
                   </Box>
